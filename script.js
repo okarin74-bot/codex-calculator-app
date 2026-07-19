@@ -1,71 +1,102 @@
 const display = document.querySelector('#display');
 const keys = document.querySelector('.keys');
 
-let currentValue = '0';
-let storedValue = null;
-let pendingOperator = null;
-let shouldResetDisplay = false;
+let expression = '';
+let resultShown = false;
+
+function getDisplayExpression() {
+  return expression || '0';
+}
 
 function updateDisplay() {
-  display.textContent = currentValue;
+  display.textContent = getDisplayExpression();
+  display.title = getDisplayExpression();
+}
+
+function isOperator(character) {
+  return ['+', '-', '×', '÷'].includes(character);
+}
+
+function getLastNumber() {
+  const parts = expression.split(/[+\-×÷]/);
+  return parts[parts.length - 1] || '';
 }
 
 function inputNumber(number) {
-  if (shouldResetDisplay) {
-    currentValue = number === '.' ? '0.' : number;
-    shouldResetDisplay = false;
+  if (resultShown) {
+    expression = '';
+    resultShown = false;
+  }
+
+  const lastNumber = getLastNumber();
+  if (number === '.' && lastNumber.includes('.')) return;
+
+  if (number === '.') {
+    expression += lastNumber === '' ? '0.' : '.';
+  } else if (lastNumber === '0' && number !== '0') {
+    expression = expression.slice(0, -1) + number;
+  } else if (lastNumber === '0' && number === '0') {
+    return;
+  } else {
+    expression += number;
+  }
+
+  updateDisplay();
+}
+
+function chooseOperator(operator) {
+  if (expression === '') {
+    if (operator !== '-') return;
+    expression = '-';
+    resultShown = false;
     updateDisplay();
     return;
   }
 
-  if (number === '.' && currentValue.includes('.')) return;
-  currentValue = currentValue === '0' && number !== '.' ? number : currentValue + number;
+  if (resultShown) resultShown = false;
+
+  const lastCharacter = expression.slice(-1);
+  if (isOperator(lastCharacter)) {
+    expression = expression.slice(0, -1) + operator;
+  } else {
+    expression += operator;
+  }
+
   updateDisplay();
 }
 
-function calculate(firstValue, secondValue, operator) {
-  const first = Number(firstValue);
-  const second = Number(secondValue);
-
-  switch (operator) {
-    case '+': return first + second;
-    case '-': return first - second;
-    case '×': return first * second;
-    case '÷': return second === 0 ? 'Error' : first / second;
-    default: return second;
-  }
+function formatResult(result) {
+  return String(Number.isFinite(result) ? Number(result.toFixed(10)) : result);
 }
 
-function chooseOperator(operator) {
-  if (pendingOperator && !shouldResetDisplay) {
-    const result = calculate(storedValue, currentValue, pendingOperator);
-    currentValue = String(Number.isFinite(result) ? Number(result.toFixed(10)) : result);
-    storedValue = currentValue;
-    updateDisplay();
-  } else {
-    storedValue = currentValue;
-  }
-
-  pendingOperator = operator;
-  shouldResetDisplay = true;
+function calculateExpression(value) {
+  const sanitizedExpression = value.replaceAll('×', '*').replaceAll('÷', '/');
+  const result = Function(`"use strict"; return (${sanitizedExpression});`)();
+  return formatResult(result);
 }
 
 function clearCalculator() {
-  currentValue = '0';
-  storedValue = null;
-  pendingOperator = null;
-  shouldResetDisplay = false;
+  expression = '';
+  resultShown = false;
+  updateDisplay();
+}
+
+function backspace() {
+  if (resultShown) {
+    clearCalculator();
+    return;
+  }
+
+  expression = expression.slice(0, -1);
   updateDisplay();
 }
 
 function showResult() {
-  if (!pendingOperator || shouldResetDisplay) return;
+  if (expression === '' || isOperator(expression.slice(-1))) return;
 
-  const result = calculate(storedValue, currentValue, pendingOperator);
-  currentValue = String(Number.isFinite(result) ? Number(result.toFixed(10)) : result);
-  storedValue = null;
-  pendingOperator = null;
-  shouldResetDisplay = true;
+  const result = calculateExpression(expression);
+  expression = result === 'Infinity' || result === '-Infinity' || result === 'NaN' ? 'Error' : result;
+  resultShown = true;
   updateDisplay();
 }
 
@@ -76,5 +107,6 @@ keys.addEventListener('click', (event) => {
   if (button.dataset.number) inputNumber(button.dataset.number);
   if (button.dataset.operator) chooseOperator(button.dataset.operator);
   if (button.dataset.action === 'clear') clearCalculator();
+  if (button.dataset.action === 'backspace') backspace();
   if (button.dataset.action === 'equals') showResult();
 });
